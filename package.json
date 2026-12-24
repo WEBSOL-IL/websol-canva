@@ -1,0 +1,39 @@
+{
+  "name": "websol-studio",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@fontsource/amatic-sc": "^5.3.1",
+    "@fontsource/assistant": "^5.3.1",
+    "@fontsource/bellefair": "^5.3.1",
+    "@fontsource/frank-ruhl-libre": "^5.3.1",
+    "@fontsource/heebo": "^5.3.1",
+    "@fontsource/ibm-plex-sans-hebrew": "^5.3.1",
+    "@fontsource/karantina": "^5.3.1",
+    "@fontsource/rubik": "^5.3.1",
+    "@fontsource/secular-one": "^5.3.1",
+    "@fontsource/suez-one": "^5.3.1",
+    "@fontsource/varela-round": "^5.3.1",
+    "@huggingface/transformers": "^4.3.2",
+    "fflate": "^0.8.4",
+    "html-to-image": "^2.3.3",
+    "lucide-react": "^1.96.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6"
+  }
+}
