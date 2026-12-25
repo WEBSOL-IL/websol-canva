@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from 'react'
+import { useEffect, useMemo, useRef, useState } from 'react'
 import type { ReactNode } from 'react'
 import { ChevronDown, ChevronUp, Code2, Eye, EyeOff, Heading1, Heading2, List, Lock, LockOpen, MousePointerClick, Pilcrow, Quote, Search, Upload } from 'lucide-react'
 import type { El } from '../types'
@@ -7,8 +7,9 @@ import { ICONS } from '../lib/icons'
 import { CLIP } from './Elements'
 import { FORMATS, customId, formatOf } from '../lib/formats'
 import { fileToDataUrl } from '../lib/image'
+import { StockError, fetchStock, getKey, searchStock, setKey, type StockPhoto } from '../lib/stock'
 import { B, H, S, T, TEMPLATES, instantiate, uid } from '../lib/templates'
-import { addEl, addEls, current, moveLayer, openDesign, patchEl, set, useStore } from '../store'
+import { addEl, addEls, current, moveLayer, openDesign, patchEl, set, toast, useStore } from '../store'
 import { Thumb } from './DesignView'
 import { ICON, Label, SoftBtn } from './ui'
 
@@ -105,22 +106,120 @@ export function PhotosPanel() {
   if (!d) return <Empty />
   const f = formatOf(d.formatId)
   const sel = selIds.length === 1 ? d.els.find((e) => e.id === selIds[0]) : undefined
-  const place = (src: number | string) => {
+  const [tab, setTab] = useState<'brand' | 'stock'>('brand')
+  const place = (src: number | string, ratio = 1) => {
     if (sel?.type === 'image') return patchEl(sel.id, { src, px: undefined, py: undefined, zoom: undefined })
-    const s = Math.round(Math.min(f.w, f.h) * 0.56)
-    addEl({ type: 'image', src, shape: 'rect', radius: 28, x: (f.w - s) / 2, y: (f.h - s) / 2, w: s, h: s })
+    const m = Math.round(Math.min(f.w, f.h) * 0.56)
+    const w = ratio > 1 ? Math.round(m / ratio) : m, h = ratio > 1 ? m : Math.round(m * ratio)
+    addEl({ type: 'image', src, shape: 'rect', radius: 28, x: Math.round((f.w - w) / 2), y: Math.round((f.h - h) / 2), w, h })
+  }
+  const tabBtn = (k: 'brand' | 'stock', name: string) => (
+    <button onClick={() => setTab(k)} className={`flex-1 h-8 rounded-[10px] text-xs ${tab === k ? 'bg-white shadow-sm font-medium' : 'text-neutral-600'}`}>{name}</button>
+  )
+  return (
+    <div>
+      <div className="flex bg-black/5 rounded-xl p-0.5 mb-4">{tabBtn('brand', 'תמונות המותג')}{tabBtn('stock', 'מאגר חינמי')}</div>
+      {sel?.type === 'image' && <p className="text-xs text-[#7c4ddb] mb-3">לחיצה על תמונה תחליף את התמונה שבחרתם.</p>}
+      {tab === 'stock' ? <Stock onPick={place} /> : (
+        <>
+          <div className="grid grid-cols-2 gap-2">
+            {brand.photos.map((p, i) => (
+              <button key={i} onClick={() => place(i)} className="card-hover aspect-square rounded-xl overflow-hidden"><img src={p} alt="" className="w-full h-full object-cover" /></button>
+            ))}
+          </div>
+          <SoftBtn className="w-full mt-4" onClick={() => input.current?.click()}><Upload {...ICON} />תמונה מהמחשב</SoftBtn>
+          <input ref={input} type="file" accept="image/*" multiple hidden onChange={async (e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; for (const file of files) place(await fileToDataUrl(file)) }} />
+          <p className="text-xs text-neutral-400 pt-3 leading-relaxed">אפשר גם לגרור תמונה מהמחשב ישר אל העיצוב, או להדביק עם Ctrl+V.</p>
+        </>
+      )}
+    </div>
+  )
+}
+
+const STOCK_MSG = { key: 'המפתח לא התקבל. בדקו שהעתקתם אותו במלואו.', limit: 'הגעתם למכסת החיפושים לשעה. נסו שוב בעוד כמה דקות.', network: 'אין חיבור למאגר. בדקו את האינטרנט ונסו שוב.' }
+const IDEAS = ['משרד', 'טכנולוגיה', 'צוות', 'מחשב נייד', 'עיר', 'טבע', 'רקע מופשט', 'אוכל']
+
+function Stock({ onPick }: { onPick: (src: string, ratio: number) => void }) {
+  const [key, setK] = useState<string | null>(null)
+  const [draft, setDraft] = useState('')
+  const [q, setQ] = useState('')
+  const [asked, setAsked] = useState('')
+  const [page, setPage] = useState(1)
+  const [photos, setPhotos] = useState<StockPhoto[]>([])
+  const [more, setMore] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<keyof typeof STOCK_MSG | null>(null)
+  const [loadingId, setLoadingId] = useState<number | null>(null)
+  const run = useRef(0)
+
+  useEffect(() => { getKey().then(setK) }, [])
+  useEffect(() => {
+    if (!key) return
+    const id = ++run.current
+    setBusy(true); setErr(null)
+    searchStock(key, asked, page)
+      .then((r) => { if (id !== run.current) return; setPhotos((old) => (page === 1 ? r.photos : [...old, ...r.photos])); setMore(r.more) })
+      .catch((e) => { if (id === run.current) setErr(e instanceof StockError ? e.kind : 'network') })
+      .finally(() => { if (id === run.current) setBusy(false) })
+  }, [key, asked, page])
+
+  const search = (text: string) => { setQ(text); setAsked(text); setPage(1) }
+  const saveKey = async () => { const k = draft.trim(); if (!k) return; await setKey(k); setPhotos([]); setPage(1); setK(k) }
+  const forget = async () => { await setKey(''); setK(''); setDraft(''); setPhotos([]); setErr(null) }
+  const pick = async (p: StockPhoto) => {
+    if (loadingId) return
+    setLoadingId(p.id)
+    try { onPick(await fetchStock(p), p.ratio) } catch { toast('התמונה לא ירדה. נסו שוב') }
+    setLoadingId(null)
+  }
+
+  if (key === null) return null
+  if (!key) {
+    return (
+      <div className="rounded-2xl bg-white/70 border border-neutral-200 p-4 text-sm leading-relaxed">
+        <div className="font-medium mb-1">מיליוני תמונות חינמיות מ-Pexels</div>
+        <p className="text-xs text-neutral-500 mb-3">חופשיות לשימוש מסחרי, בלי קרדיט. צריך מפתח חינמי, פעם אחת:</p>
+        <ol className="text-xs text-neutral-600 list-decimal ps-4 space-y-1 mb-3">
+          <li>נרשמים בחינם ב-<a href="https://www.pexels.com/api/" target="_blank" rel="noreferrer" className="text-[#7c4ddb] underline">pexels.com/api</a></li>
+          <li>לוחצים Your API Key ומעתיקים את המפתח</li>
+          <li>מדביקים אותו כאן</li>
+        </ol>
+        <input value={draft} onChange={(e) => setDraft(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') saveKey() }} placeholder="המפתח שלכם" dir="ltr" className="w-full h-9 rounded-xl bg-white border border-neutral-200 px-2.5 text-xs outline-none focus:border-[#a35cf2] mb-2" />
+        <button onClick={saveKey} disabled={!draft.trim()} className="grad w-full h-9 rounded-xl text-sm font-medium disabled:opacity-40">שמירה</button>
+        <p className="text-[11px] text-neutral-400 mt-3">המפתח נשמר רק בדפדפן הזה ולא נשלח לשום מקום חוץ מ-Pexels.</p>
+      </div>
+    )
   }
   return (
     <div>
-      <Label>{sel?.type === 'image' ? 'לחצו על תמונה כדי להחליף את התמונה שבחרתם' : 'תמונות המותג'}</Label>
-      <div className="grid grid-cols-2 gap-2">
-        {brand.photos.map((p, i) => (
-          <button key={i} onClick={() => place(i)} className="card-hover aspect-square rounded-xl overflow-hidden"><img src={p} alt="" className="w-full h-full object-cover" /></button>
+      <form onSubmit={(e) => { e.preventDefault(); search(q) }} className="flex items-center gap-2 h-9 rounded-xl bg-white border border-neutral-200 px-2.5 mb-2 focus-within:border-[#a35cf2]">
+        <Search size={15} className="text-neutral-400" />
+        <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="חיפוש בעברית או באנגלית" className="flex-1 text-sm outline-none bg-transparent" />
+      </form>
+      <div className="flex flex-wrap gap-1.5 mb-3">
+        {IDEAS.map((t) => <button key={t} onClick={() => search(t)} className={`h-7 px-2.5 rounded-full text-[11px] ${asked === t ? 'grad' : 'bg-white border border-neutral-200 text-neutral-600 hover:border-neutral-300'}`}>{t}</button>)}
+      </div>
+      {err && (
+        <div className="rounded-xl bg-white border border-neutral-200 p-3 text-xs text-neutral-700 mb-3">
+          {STOCK_MSG[err]}
+          {err === 'key' && <button onClick={forget} className="block mt-2 text-[#7c4ddb] underline">הזנת מפתח אחר</button>}
+        </div>
+      )}
+      <div className="columns-2 gap-2">
+        {photos.map((p) => (
+          <button key={p.id} onClick={() => pick(p)} title={p.alt || `צילום: ${p.author}`} className="card-hover relative block w-full mb-2 break-inside-avoid rounded-xl overflow-hidden bg-neutral-200" style={{ aspectRatio: `${1 / p.ratio}` }}>
+            <img src={p.thumb} alt={p.alt} loading="lazy" className="w-full h-full object-cover" />
+            {loadingId === p.id && <span className="absolute inset-0 bg-white/70 flex items-center justify-center text-xs">מוריד...</span>}
+          </button>
         ))}
       </div>
-      <SoftBtn className="w-full mt-4" onClick={() => input.current?.click()}><Upload {...ICON} />תמונה מהמחשב</SoftBtn>
-      <input ref={input} type="file" accept="image/*" multiple hidden onChange={async (e) => { const files = Array.from(e.target.files ?? []); e.target.value = ''; for (const file of files) place(await fileToDataUrl(file)) }} />
-      <p className="text-xs text-neutral-400 pt-3 leading-relaxed">אפשר גם לגרור תמונה מהמחשב ישר אל העיצוב, או להדביק עם Ctrl+V.</p>
+      {!busy && !err && !photos.length && <p className="text-xs text-neutral-500 py-4">לא נמצאו תמונות. נסו מילה אחרת, או באנגלית.</p>}
+      {busy && <p className="text-xs text-neutral-400 py-3 text-center">טוען...</p>}
+      {more && !busy && <SoftBtn className="w-full mt-1" onClick={() => setPage(page + 1)}>עוד תמונות</SoftBtn>}
+      <p className="text-[11px] text-neutral-400 pt-3 flex justify-between">
+        <a href="https://www.pexels.com" target="_blank" rel="noreferrer" className="underline">התמונות מ-Pexels</a>
+        <button onClick={forget} className="underline">החלפת מפתח</button>
+      </p>
     </div>
   )
 }
