@@ -16,4 +16,15 @@ export const FORMATS: Format[] = [
   { id: 'card', name: 'כרטיס ביקור', w: 1050, h: 600, platform: 'דפוס', margin: 64 },
 ]
 
-export const formatOf = (id: string) => FORMATS.find((f) => f.id === id) ?? FORMATS[0]
+export const customId = (w: number, h: number) => `custom-${Math.round(w)}x${Math.round(h)}`
+
+export function formatOf(id: string): Format {
+  const f = FORMATS.find((x) => x.id === id)
+  if (f) return f
+  const m = /^custom-(\d+)x(\d+)$/.exec(id)
+  if (m) {
+    const w = +m[1], h = +m[2]
+    return { id, name: 'גודל מותאם', w, h, platform: 'מותאם', margin: Math.round(Math.min(w, h) * 0.08) }
+  }
+  return FORMATS[0]
+}

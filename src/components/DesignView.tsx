@@ -6,6 +6,7 @@ import { family, pairingOf } from '../lib/fonts'
 import { formatOf } from '../lib/formats'
 import { useStore } from '../store'
 import { highlight } from '../lib/code'
+import { CLIP, ChartEl, IconEl, LineEl, QrEl, TableEl } from './Elements'
 
 export const fillText = (t: string, b: Brand) => t.replaceAll('{name}', b.name).replaceAll('{slogan}', b.slogan)
 
@@ -38,7 +39,7 @@ function TextEl({ el, brand, editing, onCommit }: ElProps) {
       n.style.fontSize = base * f + 'px'
     }
     n.dataset.fit = f.toFixed(2)
-  }, [text, el.w, el.h, base, el.weight, el.ls, el.lh, brand.pairing, tick, editing, pad])
+  }, [text, el.w, el.h, base, el.weight, el.ls, el.lh, el.italic, brand.pairing, tick, editing, pad])
 
   useLayoutEffect(() => {
     if (!editing || !ref.current) return
@@ -61,6 +62,9 @@ function TextEl({ el, brand, editing, onCommit }: ElProps) {
     fontWeight: el.weight ?? (head ? p.headWeight : 400),
     lineHeight: el.lh ?? (head ? p.headLh : 1.32),
     letterSpacing: el.ls ? el.ls + 'px' : undefined,
+    fontStyle: el.italic ? 'italic' : undefined,
+    textDecoration: el.underline ? 'underline' : undefined,
+    textUnderlineOffset: el.underline ? '0.14em' : undefined,
     textAlign: el.align ?? 'right',
     color,
     whiteSpace: 'pre-wrap',
@@ -108,14 +112,30 @@ function TextEl({ el, brand, editing, onCommit }: ElProps) {
   )
 }
 
+const filterOf = (el: El) => {
+  const x = el.fx
+  if (!x) return undefined
+  const out = [
+    x.b != null && x.b !== 100 && `brightness(${x.b}%)`, x.c != null && x.c !== 100 && `contrast(${x.c}%)`,
+    x.s != null && x.s !== 100 && `saturate(${x.s}%)`, x.gray && `grayscale(${x.gray}%)`, x.sepia && `sepia(${x.sepia}%)`,
+    x.hue && `hue-rotate(${x.hue}deg)`, x.blur && `blur(${x.blur}px)`,
+  ].filter(Boolean).join(' ')
+  return out || undefined
+}
+
 function ImageEl({ el, brand }: ElProps) {
   const src = typeof el.src === 'number' ? brand.photos[el.src % Math.max(1, brand.photos.length)] : el.src
   const shape = el.shape ?? 'rect'
   const r = shape === 'circle' ? '50%' : shape === 'arch' ? `${el.w / 2}px ${el.w / 2}px ${el.radius ?? 24}px ${el.radius ?? 24}px` : el.radius ?? 0
-  const img = src ? (
-    <img src={src} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', display: 'block', flex: 1, minHeight: 0 }} />
-  ) : (
-    <div style={{ width: '100%', height: '100%', background: gradient(brand, 135), opacity: 0.85 }} />
+  const pos = `${el.px ?? 50}% ${el.py ?? 50}%`
+  const img = (
+    <div style={{ width: '100%', height: '100%', flex: 1, minHeight: 0, overflow: 'hidden', transform: el.flipX || el.flipY ? `scale(${el.flipX ? -1 : 1}, ${el.flipY ? -1 : 1})` : undefined }}>
+      {src ? (
+        <img src={src} alt="" draggable={false} style={{ width: '100%', height: '100%', objectFit: 'cover', objectPosition: pos, display: 'block', filter: filterOf(el), transform: el.zoom && el.zoom !== 1 ? `scale(${el.zoom})` : undefined, transformOrigin: pos }} />
+      ) : (
+        <div style={{ width: '100%', height: '100%', background: gradient(brand, 135), opacity: 0.85 }} />
+      )}
+    </div>
   )
   const veil = el.veil ? <div style={{ position: 'absolute', inset: 0, background: brand.colors.bg, opacity: el.veil }} /> : null
   if (shape === 'browser') {
@@ -139,15 +159,21 @@ function ImageEl({ el, brand }: ElProps) {
       </div>
     )
   }
-  return <div style={{ width: '100%', height: '100%', borderRadius: r, overflow: 'hidden', position: 'relative' }}>{img}{veil}</div>
+  const clip = CLIP[shape]
+  return (
+    <div style={{ width: '100%', height: '100%', boxSizing: 'border-box', borderRadius: clip ? undefined : r, clipPath: clip, overflow: 'hidden', position: 'relative', border: el.stroke && !clip ? `${el.strokeW ?? 8}px solid ${solid(brand, el.stroke)}` : undefined }}>
+      {img}{veil}
+    </div>
+  )
 }
 
 function ShapeEl({ el, brand }: ElProps) {
-  const r = el.shape === 'arch' ? `${el.w / 2}px ${el.w / 2}px ${el.radius ?? 32}px ${el.radius ?? 32}px` : el.radius ?? 0
+  const r = el.shape === 'circle' ? '50%' : el.shape === 'arch' ? `${el.w / 2}px ${el.w / 2}px ${el.radius ?? 32}px ${el.radius ?? 32}px` : el.radius ?? 0
+  const clip = el.shape ? CLIP[el.shape] : undefined
   return (
     <div
       style={{
-        width: '100%', height: '100%', boxSizing: 'border-box', borderRadius: r,
+        width: '100%', height: '100%', boxSizing: 'border-box', borderRadius: clip ? undefined : r, clipPath: clip,
         background: el.fill ? resolve(brand, el.fill) : undefined,
         border: el.stroke ? `${el.strokeW ?? 2}px ${el.dashed ? 'dashed' : 'solid'} ${solid(brand, el.stroke)}` : undefined,
         filter: el.blur ? `blur(${el.blur}px)` : undefined,
@@ -198,6 +224,11 @@ const ElView = memo(function ElView(p: ElProps) {
     case 'shape': return <ShapeEl {...p} />
     case 'logo': return <LogoEl {...p} />
     case 'code': return <CodeEl {...p} />
+    case 'line': return <LineEl {...p} />
+    case 'icon': return <IconEl {...p} />
+    case 'table': return <TableEl {...p} />
+    case 'chart': return <ChartEl {...p} />
+    case 'qr': return <QrEl {...p} />
   }
 })
 
@@ -210,7 +241,7 @@ interface Props {
   editingId?: string | null
   onElDown?: (el: El, e: RPE) => void
   onElDouble?: (el: El) => void
-  onBgDown?: () => void
+  onBgDown?: (e: RPE) => void
   onCommit?: (el: El, text: string) => void
 }
 
@@ -221,15 +252,16 @@ export const DesignView = memo(function DesignView({ design, brand, scale, class
       <div
         dir="ltr"
         data-design
-        onPointerDown={onBgDown ? (e) => { if (e.target === e.currentTarget) onBgDown() } : undefined}
+        onPointerDown={onBgDown ? (e) => { if (e.target === e.currentTarget) onBgDown(e) } : undefined}
         style={{ position: 'absolute', left: 0, top: 0, width: f.w, height: f.h, transform: `scale(${scale})`, transformOrigin: '0 0', background: resolve(brand, design.bg), overflow: 'hidden' }}
       >
-        {design.els.map((el) => (
+        {design.els.map((el) => el.hidden ? null : (
           <div
             key={el.id}
+            data-el={el.id}
             onPointerDown={onElDown ? (e) => onElDown(el, e) : undefined}
             onDoubleClick={onElDouble ? () => onElDouble(el) : undefined}
-            style={{ position: 'absolute', left: el.x, top: el.y, width: el.w, height: el.h, opacity: el.opacity, pointerEvents: onElDown ? 'auto' : 'none' }}
+            style={{ position: 'absolute', left: el.x, top: el.y, width: el.w, height: el.h, opacity: el.opacity, pointerEvents: onElDown ? 'auto' : 'none', transform: el.rot ? `rotate(${el.rot}deg)` : undefined, filter: el.shadow ? `drop-shadow(0 ${Math.round(f.w * 0.012)}px ${Math.round(f.w * 0.022)}px rgba(0,0,0,.38))` : undefined }}
           >
             <ElView el={el} brand={brand} editing={editingId === el.id} onCommit={onCommit ? (t) => onCommit(el, t) : undefined} />
           </div>

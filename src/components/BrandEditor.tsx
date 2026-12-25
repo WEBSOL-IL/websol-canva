@@ -204,7 +204,7 @@ export function BrandPanel() {
       <div><Label>זוגות פונטים</Label><PairingCards /></div>
       <div><Label>תמונות המותג</Label><PhotosField /></div>
       <div className="flex gap-2">
-        <SoftBtn className="flex-1" onClick={() => set({ view: 'board', currentId: null, selId: null })}>לוח המותג</SoftBtn>
+        <SoftBtn className="flex-1" onClick={() => set({ view: 'board', currentId: null, selIds: [] })}>לוח המותג</SoftBtn>
         <SoftBtn className="flex-1" onClick={() => set({ modal: 'setup' })}>הגדרה מחדש</SoftBtn>
       </div>
     </div>

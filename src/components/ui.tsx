@@ -36,7 +36,8 @@ export function SoftBtn({ className = '', children, ...p }: ButtonHTMLAttributes
 
 export function Sep() { return <span className="w-px h-6 bg-black/10 mx-1 shrink-0" /> }
 
-export function Swatches({ brand, tokens, value, onPick }: { brand: Brand; tokens: string[]; value?: string; onPick: (t: string) => void }) {
+export function Swatches({ brand, tokens, value, onPick, custom }: { brand: Brand; tokens: string[]; value?: string; onPick: (t: string) => void; custom?: { begin: () => void; live: (hex: string) => void } }) {
+  const hex = !!value && value.startsWith('#')
   return (
     <div className="flex items-center gap-1.5">
       {tokens.map((t) => (
@@ -48,6 +49,11 @@ export function Swatches({ brand, tokens, value, onPick }: { brand: Brand; token
           style={{ background: resolve(brand, t) }}
         />
       ))}
+      {custom && (
+        <label title="צבע מותאם אישית" className={`relative w-6 h-6 rounded-full border border-black/10 overflow-hidden cursor-pointer transition-transform hover:scale-110 ${hex ? 'ring-2 ring-offset-2 ring-[#a35cf2]' : ''}`} style={{ background: hex ? value : 'conic-gradient(#f43f5e, #f59e0b, #84cc16, #06b6d4, #6366f1, #d946ef, #f43f5e)' }}>
+          <input type="color" value={hex ? value : '#a35cf2'} onPointerDown={custom.begin} onChange={(e) => custom.live(e.target.value)} className="absolute inset-0 opacity-0 cursor-pointer" />
+        </label>
+      )}
     </div>
   )
 }

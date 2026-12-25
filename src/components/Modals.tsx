@@ -3,10 +3,10 @@ import type { ReactNode } from 'react'
 import { Bookmark, Download, Heart, MessageCircle, Send, Wand2 } from 'lucide-react'
 import type { Brand, Design } from '../types'
 import { FORMATS, formatOf } from '../lib/formats'
-import { downloadZip } from '../lib/export'
+import { downloadZip, exportDesign } from '../lib/export'
 import { CASE_SAMPLE, DAYS, WEEK_SAMPLE, caseStudy, weekPosts, type CaseFields } from '../lib/generators'
 import { resize } from '../lib/templates'
-import { current, openDesign, set, toast, useStore } from '../store'
+import { allPages, current, openDesign, pageDesigns, set, toast, useStore } from '../store'
 import { DesignView, Thumb } from './DesignView'
 import { GradBtn, ICON, Label, Modal } from './ui'
 
@@ -206,6 +206,92 @@ export function CaseModal() {
               </div>
             )}
         </div>
+      </div>
+    </Modal>
+  )
+}
+
+export function ExportModal() {
+  const d = useStore(current)!
+  const brand = useStore((s) => s.brand)
+  const n = allPages(d).length
+  const [format, setFormat] = useState<'png' | 'jpg' | 'pdf'>('png')
+  const [scale, setScale] = useState(1)
+  const [transparent, setTransparent] = useState(d.bg === 'transparent')
+  const [all, setAll] = useState(true)
+  const [busy, setBusy] = useState<number | null>(null)
+  const f = formatOf(d.formatId)
+  const pages = all ? pageDesigns(d) : [pageDesigns(d)[d.pageIndex ?? 0]]
+  const go = async () => {
+    setBusy(0)
+    try {
+      await exportDesign(pages, d, brand, { format, scale, transparent: format === 'png' && transparent }, setBusy)
+      toast(pages.length > 1 && format !== 'pdf' ? 'קובץ ZIP ירד למחשב' : 'הקובץ ירד למחשב')
+      close()
+    } catch {
+      toast('ההורדה נכשלה, נסו שוב')
+    }
+    setBusy(null)
+  }
+  const opt = (on: boolean) => `rounded-2xl border p-3 text-start transition ${on ? 'border-[#a35cf2] bg-[#f6f1fe]' : 'border-neutral-200 bg-white hover:border-neutral-300'}`
+  const FORMATS_: ['png' | 'jpg' | 'pdf', string, string][] = [
+    ['png', 'PNG', 'איכות מלאה, תומך ברקע שקוף'], ['jpg', 'JPG', 'קובץ קל, טוב לתמונות'], ['pdf', 'PDF', 'להדפסה ולשליחה, כל העמודים בקובץ אחד'],
+  ]
+  return (
+    <Modal title="הורדה" sub={`${d.name} · ${f.name}`} onClose={close}>
+      <Label>סוג הקובץ</Label>
+      <div className="grid grid-cols-3 gap-3 mb-5">
+        {FORMATS_.map(([k, name, sub]) => (
+          <button key={k} onClick={() => setFormat(k)} className={opt(format === k)}>
+            <span className="block text-sm font-semibold num">{name}</span>
+            <span className="block text-xs text-neutral-500 mt-0.5">{sub}</span>
+          </button>
+        ))}
+      </div>
+      <Label>גודל</Label>
+      <div className="grid grid-cols-3 gap-3 mb-5">
+        {[1, 2, 3].map((k) => (
+          <button key={k} onClick={() => setScale(k)} className={opt(scale === k)}>
+            <span className="block text-sm font-semibold num">×{k}</span>
+            <span className="block text-xs text-neutral-500 mt-0.5 num" dir="ltr" style={{ textAlign: 'right' }}>{f.w * k}×{f.h * k}</span>
+          </button>
+        ))}
+      </div>
+      <div className="flex flex-wrap items-center gap-x-6 gap-y-3 mb-6 text-sm">
+        {format === 'png' && (
+          <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={transparent} onChange={(e) => setTransparent(e.target.checked)} className="w-4 h-4 accent-[#a35cf2]" />רקע שקוף</label>
+        )}
+        {n > 1 && (
+          <label className="flex items-center gap-2 cursor-pointer"><input type="checkbox" checked={all} onChange={(e) => setAll(e.target.checked)} className="w-4 h-4 accent-[#a35cf2]" /><span className="num">כל {n} העמודים{format !== 'pdf' ? ' (כקובץ ZIP)' : ''}</span></label>
+        )}
+      </div>
+      <div className="flex justify-end">
+        <GradBtn onClick={go} disabled={busy !== null}><Download {...ICON} /><span className="num">{busy === null ? 'הורדה' : `מכין ${busy} מתוך ${pages.length}`}</span></GradBtn>
+      </div>
+    </Modal>
+  )
+}
+
+const KEYS: [string, [string, string][]][] = [
+  ['עריכה', [['Ctrl Z', 'ביטול'], ['Ctrl Shift Z', 'ביצוע מחדש'], ['Ctrl C / X / V', 'העתקה, גזירה, הדבקה'], ['Ctrl D', 'שכפול'], ['Alt + גרירה', 'גרירת עותק'], ['Delete', 'מחיקה'], ['Ctrl A', 'בחירת הכל']]],
+  ['סידור', [['Shift + לחיצה', 'בחירה מרובה'], ['Ctrl G', 'קיבוץ'], ['Ctrl Shift G', 'פירוק קבוצה'], ['Ctrl ] / [', 'שלב קדימה / אחורה'], ['Ctrl Alt ] / [', 'לחזית / לרקע'], ['Alt Shift L', 'נעילה'], ['חיצים', 'הזזה בפיקסל (Shift: עשרה)']]],
+  ['הוספה ותצוגה', [['T', 'כותרת'], ['R', 'מלבן'], ['C', 'עיגול'], ['L', 'קו'], ['Ctrl + / -', 'זום'], ['Ctrl 0', 'התאמה למסך'], ['Shift R', 'סרגלים וקווי עזר']]],
+]
+
+export function KeysModal() {
+  return (
+    <Modal title="קיצורי מקלדת" sub="מקשי ההוספה (T, R, C, L) פועלים כשלא נבחר אלמנט." onClose={close}>
+      <div className="grid grid-cols-3 gap-6">
+        {KEYS.map(([title, rows]) => (
+          <div key={title}>
+            <Label>{title}</Label>
+            {rows.map(([k, name]) => (
+              <div key={k} className="flex items-center justify-between gap-2 py-1.5 border-b border-black/5 text-[13px]">
+                <span>{name}</span><kbd className="text-[11px] num text-neutral-500 bg-white border border-neutral-200 rounded-md px-1.5 py-0.5 whitespace-nowrap" dir="ltr">{k}</kbd>
+              </div>
+            ))}
+          </div>
+        ))}
       </div>
     </Modal>
   )

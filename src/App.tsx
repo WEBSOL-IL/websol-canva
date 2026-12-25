@@ -1,14 +1,12 @@
-import { useState } from 'react'
 import type { ReactNode } from 'react'
-import { CalendarDays, Download, Image, LayoutTemplate, Layers, Palette, Presentation, Redo2, Smartphone, Type, Undo2, X } from 'lucide-react'
-import { downloadPng } from './lib/export'
+import { CalendarDays, Download, Image, Keyboard, LayoutTemplate, Layers, Palette, Presentation, Proportions, Redo2, Shapes, Smartphone, Type, Undo2, X } from 'lucide-react'
 import { formatOf } from './lib/formats'
-import { canRedo, canUndo, current, goHome, patchDesign, redo, set, toast, undo, useStore, type Panel } from './store'
+import { canRedo, canUndo, current, goHome, patchDesign, redo, set, undo, useStore, type Panel } from './store'
 import { BrandBoard, BrandPanel, BrandSetup } from './components/BrandEditor'
 import { Editor } from './components/Editor'
 import { Home } from './components/Home'
-import { CaseModal, PhoneModal, SizesModal, WeekModal } from './components/Modals'
-import { PhotosPanel, TemplatesPanel, TextPanel } from './components/Panels'
+import { CaseModal, ExportModal, KeysModal, PhoneModal, SizesModal, WeekModal } from './components/Modals'
+import { ElementsPanel, LayersPanel, PhotosPanel, TemplatesPanel, TextPanel } from './components/Panels'
 import { Sheet } from './components/Sheet'
 import { GradBtn, ICON, IconBtn, SoftBtn } from './components/ui'
 
@@ -24,13 +22,6 @@ function TopBar() {
   const d = useStore(current)
   const brand = useStore((s) => s.brand)
   useStore((s) => s.designs)
-  const [busy, setBusy] = useState(false)
-  const download = async () => {
-    if (!d) return
-    setBusy(true)
-    try { await downloadPng(d, brand); toast('התמונה ירדה למחשב') } catch { toast('ההורדה נכשלה, נסו שוב') }
-    setBusy(false)
-  }
   const f = d && formatOf(d.formatId)
   return (
     <header className="fixed top-4 inset-x-4 h-14 glass rounded-[20px] z-40 flex items-center px-3 gap-3">
@@ -47,9 +38,10 @@ function TopBar() {
       </div>
       {d ? (
         <div className="flex items-center gap-2">
-          <SoftBtn className="!h-9" onClick={() => set({ modal: 'sizes' })}><Layers {...ICON} />כל הגדלים</SoftBtn>
+          <IconBtn label="קיצורי מקלדת" onClick={() => set({ modal: 'keys' })}><Keyboard {...ICON} /></IconBtn>
+          <SoftBtn className="!h-9" onClick={() => set({ modal: 'sizes' })}><Proportions {...ICON} />כל הגדלים</SoftBtn>
           <SoftBtn className="!h-9" onClick={() => set({ modal: 'phone' })}><Smartphone {...ICON} />בטלפון</SoftBtn>
-          <GradBtn className="!h-9" onClick={download} disabled={busy}><Download {...ICON} />{busy ? 'מכין...' : 'הורדה'}</GradBtn>
+          <GradBtn className="!h-9" onClick={() => set({ modal: 'export' })}><Download {...ICON} />הורדה</GradBtn>
         </div>
       ) : (
         <button onClick={() => set({ view: 'board' })} className="flex items-center gap-2 h-9 ps-1 pe-3 rounded-xl hover:bg-black/5 text-sm">
@@ -63,8 +55,10 @@ function TopBar() {
 
 const DOCK: [Panel, string, ReactNode][] = [
   ['templates', 'תבניות', <LayoutTemplate size={20} strokeWidth={1.75} />],
+  ['elements', 'אלמנטים', <Shapes size={20} strokeWidth={1.75} />],
   ['text', 'טקסט', <Type size={20} strokeWidth={1.75} />],
   ['photos', 'תמונות', <Image size={20} strokeWidth={1.75} />],
+  ['layers', 'שכבות', <Layers size={20} strokeWidth={1.75} />],
   ['brand', 'מותג', <Palette size={20} strokeWidth={1.75} />],
 ]
 
@@ -73,7 +67,7 @@ function Dock() {
   return (
     <nav className="fixed bottom-5 left-1/2 -translate-x-1/2 glass rounded-[24px] z-40 p-2 flex items-center gap-1">
       {DOCK.map(([id, name, icon]) => (
-        <button key={id} onClick={() => set({ panel: panel === id ? null : id })} className={`w-[68px] h-[58px] rounded-2xl flex flex-col items-center justify-center gap-1 text-[11px] transition ${panel === id ? 'grad shadow-[0_6px_16px_rgba(120,110,245,.35)]' : 'text-neutral-600 hover:bg-black/5'}`}>
+        <button key={id} onClick={() => set({ panel: panel === id ? null : id })} className={`w-[64px] h-[58px] rounded-2xl flex flex-col items-center justify-center gap-1 text-[11px] transition ${panel === id ? 'grad shadow-[0_6px_16px_rgba(120,110,245,.35)]' : 'text-neutral-600 hover:bg-black/5'}`}>
           {icon}{name}
         </button>
       ))}
@@ -88,7 +82,7 @@ function Dock() {
   )
 }
 
-const TITLES: Record<Panel, string> = { templates: 'תבניות', text: 'טקסט', photos: 'תמונות', brand: 'מותג' }
+const TITLES: Record<Panel, string> = { templates: 'תבניות', elements: 'אלמנטים', text: 'טקסט', photos: 'תמונות', layers: 'שכבות', brand: 'מותג' }
 
 function PanelCard() {
   const panel = useStore((s) => s.panel)
@@ -101,7 +95,9 @@ function PanelCard() {
       </div>
       <div className="flex-1 overflow-auto thin px-5 pb-5">
         {panel === 'templates' && <TemplatesPanel />}
+        {panel === 'elements' && <ElementsPanel />}
         {panel === 'text' && <TextPanel />}
+        {panel === 'layers' && <LayersPanel />}
         {panel === 'photos' && <PhotosPanel />}
         {panel === 'brand' && <BrandPanel />}
       </div>
@@ -129,6 +125,8 @@ export function App() {
       {modal === 'setup' && <BrandSetup />}
       {modal === 'sizes' && d && <SizesModal />}
       {modal === 'phone' && d && <PhoneModal />}
+      {modal === 'export' && d && <ExportModal />}
+      {modal === 'keys' && <KeysModal />}
       {modal === 'week' && <WeekModal />}
       {modal === 'case' && <CaseModal />}
       {msg && <div className="fixed bottom-28 left-1/2 -translate-x-1/2 z-[60] bg-[#1c1c24] text-white text-sm rounded-full px-5 py-2.5 shadow-xl pop">{msg}</div>}
